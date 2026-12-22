@@ -1,0 +1,100 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#10284a">
+<title>My Virtual Lab</title>
+<meta name="claude:search" content="A virtual lab app with a home screen of experiments, starting with a swinging pendulum. Change length, gravity and starting angle, record the period in a table, or run short JavaScript to automate experiments. Blueprint-style simulator for learning science and programming.">
+<style>
+:root{box-sizing:border-box;--bg:#eef3fa;--ink:#10284a;--line:#9fb3d1;--card:#fff;--hot:#c2410c;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1b30;--ink:#e3edfc;--line:#3b5580;--card:#152743;--hot:#fb923c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1b30;--ink:#e3edfc;--line:#3b5580;--card:#152743;--hot:#fb923c;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:16px}
+canvas{width:100%;border:1px solid var(--line);background:var(--card)}
+label{display:block;margin-top:10px}
+input{width:100%;accent-color:var(--hot)}
+button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button{margin:8px 8px 0 0;cursor:pointer}
+textarea{width:100%;font:14px/1.5 ui-monospace,monospace}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{border-bottom:1px solid var(--line);padding:4px}
+</style>
+<main>
+<section id="home">
+<h1>My Virtual Lab</h1>
+<p>Choose an experiment.</p>
+<button id="open">Pendulum: what changes the swing time?</button>
+</section>
+<section id="lab" hidden>
+<button id="back">Back to experiments</button>
+<h1>Pendulum Lab</h1>
+<canvas id="c" width="560" height="340" role="img" aria-label="Swinging pendulum"></canvas>
+<div id="controls"></div>
+<p>Time for one swing (period): <b id="T"></b></p>
+<button id="rec">Record result</button><button id="clear">Clear table</button>
+<table><thead><tr><th>Length (m)<th>Gravity (m/s²)<th>Angle (°)<th>Period (s)</tr></thead><tbody id="rows"></tbody></table>
+<h2>Code the experiment</h2>
+<p>Use <code>setLength()</code>, <code>setGravity()</code>, <code>setAngle()</code> and <code>record()</code>. Edit this JavaScript, then run it.</p>
+<textarea id="code" rows="6" spellcheck="false">// How does length change the period?
+for (let L = 0.5; L <= 2.5; L += 0.5) {
+  setLength(L);
+  record();
+}</textarea>
+<button id="run">Run code</button>
+<p id="msg" role="status"></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const S={length:1.5,gravity:9.81,angle:30};
+const spec={length:['Length (m)',0.2,3,0.1],gravity:['Gravity (m/s²), Moon 1.62, Earth 9.81',1,25,0.01],angle:['Starting angle (°)',5,90,1]};
+let th,w,last;
+function period(){
+  let a=1,b=Math.cos(S.angle*Math.PI/360);
+  for(let i=0;i<6;i++)[a,b]=[(a+b)/2,Math.sqrt(a*b)];
+  return 2*Math.PI*Math.sqrt(S.length/S.gravity)/a;
+}
+function reset(){th=S.angle*Math.PI/180;w=0;$('T').textContent=period().toFixed(3)+' s'}
+function set(k,v){
+  const [,min,max]=spec[k];
+  if(!Number.isFinite(v))throw Error(k+' needs a number');
+  S[k]=Math.min(max,Math.max(min,+v.toFixed(2)));
+  $(k).value=S[k];$(k+'v').textContent=S[k];reset();
+}
+for(const k in spec){
+  const [name,min,max,step]=spec[k];
+  $('controls').insertAdjacentHTML('beforeend',`<label>${name}: <b id="${k}v">${S[k]}</b><input type="range" id="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"></label>`);
+  $(k).oninput=e=>set(k,+e.target.value);
+}
+function record(){
+  if($('rows').rows.length>=100)throw Error('The table is full. Clear it first.');
+  $('rows').insertAdjacentHTML('beforeend',`<tr><td>${S.length}<td>${S.gravity}<td>${S.angle}<td>${period().toFixed(3)}</tr>`);
+}
+$('rec').onclick=()=>{try{record()}catch(e){$('msg').textContent=e.message}};
+$('clear').onclick=()=>$('rows').textContent='';
+$('run').onclick=()=>{
+  try{
+    new Function('setLength','setGravity','setAngle','record',$('code').value)(v=>set('length',v),v=>set('gravity',v),v=>set('angle',v),record);
+    $('msg').textContent='Code finished. Check the table.';
+  }catch(e){$('msg').textContent='Fix this and run again: '+e.message}
+};
+const x=$('c').getContext('2d');
+function draw(t){
+  const dt=Math.min((t-(last||t))/1000,0.05)/20;last=t;
+  for(let i=0;i<20;i++){w-=S.gravity/S.length*Math.sin(th)*dt;th+=w*dt}
+  const r=S.length*95,px=280+r*Math.sin(th),py=20+r*Math.cos(th),css=getComputedStyle(document.documentElement);
+  x.clearRect(0,0,560,340);
+  x.strokeStyle=css.getPropertyValue('--ink');x.lineWidth=3;
+  x.beginPath();x.moveTo(280,20);x.lineTo(px,py);x.stroke();
+  x.fillStyle=css.getPropertyValue('--hot');
+  x.beginPath();x.arc(px,py,16,0,7);x.fill();
+  requestAnimationFrame(draw);
+}
+const show=lab=>{$('lab').hidden=!lab;$('home').hidden=lab;scrollTo(0,0)};
+$('open').onclick=()=>{reset();show(true)};
+$('back').onclick=()=>show(false);
+reset();requestAnimationFrame(draw);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
